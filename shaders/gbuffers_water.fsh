@@ -4,8 +4,7 @@
     Buffy Ultra - water.
 
     Four moving wave layers plus rain ripples make the normal.
-    The normal and a mask go to colortex1, so composite.fsh can add
-    screen space reflections on top.
+    Shadows, sky reflection, sun glint and moon glint follow it.
 */
 
 uniform sampler2D gtexture;
@@ -24,9 +23,8 @@ uniform mat4 gbufferModelViewInverse;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
 
-/* RENDERTARGETS: 0,1 */
+/* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 fragColor;
-layout(location = 1) out vec4 fragWater;
 
 in vec2 texcoord;
 in vec2 lmcoord;
@@ -119,5 +117,4 @@ void main() {
     color += skyColor * pow(fres, 6.0) * 0.25;
 
     fragColor = vec4(color, albedo.a);
-    fragWater = vec4(n * 0.5 + 0.5, 1.0);
 }

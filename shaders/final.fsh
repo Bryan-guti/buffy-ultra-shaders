@@ -1,22 +1,21 @@
 #version 330 compatibility
 
 /*
-    Buffy Ultra - final pass. It does all the screen work in one place:
-    shadows, ambient occlusion, water reflections, bloom, sky, fog, grade.
+    Buffy Ultra - final pass.
 
-    It reads colortex0 (the scene drawn by the gbuffers) and writes
-    to the screen. No extra buffer is needed, so there is nothing
-    that can be lost between passes.
+    It adds: soft shadows, the new sky, distance fog, the blue haze
+    under water, a light color grade and a soft vignette.
+
+    It reads colortex0 (the scene, drawn by the gbuffers) and writes
+    to the screen. Nothing is kept between passes, so no picture can
+    be lost or smeared.
 */
 
 uniform sampler2D colortex0;
-uniform sampler2D colortex1;
 uniform sampler2D depthtex0;
 uniform sampler2D shadowtex0;
 
-uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
-uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
@@ -25,11 +24,11 @@ uniform vec3 sunPosition;
 uniform vec3 moonPosition;
 uniform vec3 skyColor;
 uniform vec3 fogColor;
-uniform float viewWidth;
-uniform float viewHeight;
 uniform float frameTimeCounter;
 uniform float rainStrength;
 uniform float far;
+uniform float viewWidth;
+uniform float viewHeight;
 uniform int isEyeInWater;
 
 layout(location = 0) out vec4 fragColor;
@@ -49,10 +48,6 @@ vec3 viewPosFromDepth(vec2 uv, float d) {
     return view.xyz / view.w;
 }
 
-vec3 screenDir(vec2 uv, float depth) {
-    return toWorld(viewPosFromDepth(uv, depth));
-}
-
 vec3 distortShadowClipPos(vec3 p) {
     float f = length(p.xy) + 0.1;
     p.xy /= f;
@@ -70,102 +65,22 @@ float shadowTap(vec4 clip) {
     return step(sp.z, texture(shadowtex0, sp.xy).r);
 }
 
-// Nine taps in a small square.
+// Five taps. worldPos is already lifted off the surface, so the surface
+// does not shadow itself (no noise on slopes).
 float softShadow(vec3 worldPos) {
     vec4 base = shadowProjection * (shadowModelView * vec4(worldPos, 1.0));
-    base.z -= 0.0012;
+    base.z -= 0.0015;
     if (base.w <= 0.0) {
         return 1.0;
     }
 
-    float size = 2.4 / 2048.0;
-    float s = 0.0;
-    s += shadowTap(base);
+    float size = 2.0 / 2048.0;
+    float s = shadowTap(base);
     s += shadowTap(base + vec4( size * base.w, 0.0, 0.0, 0.0));
     s += shadowTap(base + vec4(-size * base.w, 0.0, 0.0, 0.0));
     s += shadowTap(base + vec4(0.0,  size * base.w, 0.0, 0.0));
     s += shadowTap(base + vec4(0.0, -size * base.w, 0.0, 0.0));
-    s += shadowTap(base + vec4( size * base.w,  size * base.w, 0.0, 0.0));
-    s += shadowTap(base + vec4(-size * base.w,  size * base.w, 0.0, 0.0));
-    s += shadowTap(base + vec4( size * base.w, -size * base.w, 0.0, 0.0));
-    s += shadowTap(base + vec4(-size * base.w, -size * base.w, 0.0, 0.0));
-    return s / 9.0;
-}
-
-// Small ambient occlusion from the depth buffer.
-float ambientOcclusion(vec2 uv, float depth, vec3 viewPos) {
-    if (depth >= 1.0) {
-        return 1.0;
-    }
-
-    vec3 n = normalize(cross(dFdx(viewPos), dFdy(viewPos)));
-    if (dot(n, -normalize(viewPos)) < 0.0) {
-        n = -n;
-    }
-
-    float radius = 0.85;
-    float occ = 0.0;
-
-    for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853981 + 0.39;
-        vec2 off = vec2(cos(a), sin(a)) * vec2(1.0 / viewWidth, 1.0 / viewHeight) * 26.0;
-        float d = texture(depthtex0, uv + off).r;
-        if (d >= 1.0) {
-            continue;
-        }
-        vec3 p = viewPosFromDepth(uv + off, d);
-        vec3 diff = p - viewPos;
-        float len = length(diff);
-        if (len < 0.0001 || len > radius * 4.0) {
-            continue;
-        }
-        float facing = max(0.0, dot(n, diff / len));
-        occ += facing * (1.0 - smoothstep(0.0, radius * 4.0, len));
-    }
-
-    return clamp(1.0 - occ * 0.035, 0.80, 1.0);
-}
-
-// Screen space reflection. Returns the sky color when it finds nothing.
-vec3 traceReflection(vec3 origin, vec3 dir) {
-    vec3 p = origin;
-    float stepLen = 0.22;
-
-    for (int i = 0; i < 24; i++) {
-        p += dir * stepLen;
-        stepLen *= 1.15;
-
-        vec4 clip = gbufferProjection * vec4(p, 1.0);
-        if (clip.w <= 0.0) {
-            break;
-        }
-        vec3 ndc = clip.xyz / clip.w;
-        vec2 suv = ndc.xy * 0.5 + 0.5;
-        if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) {
-            break;
-        }
-        if (length(p - origin) < 0.45) {
-            continue;
-        }
-
-        float sd = texture(depthtex0, suv).r;
-        float rz = ndc.z * 0.5 + 0.5;
-
-        if (sd < 1.0 && rz > sd + 0.0004) {
-            vec2 edge2 = min(suv, 1.0 - suv);
-            float edge = smoothstep(0.0, 0.10, min(edge2.x, edge2.y));
-            return mix(skyColor, texture(colortex0, suv).rgb, edge);
-        }
-    }
-
-    return skyColor;
-}
-
-// Only the very bright part of the scene makes bloom. The normal sky
-// stays under the limit, so it does not smear across the screen.
-vec3 brightAt(vec2 uv) {
-    vec3 c = texture(colortex0, clamp(uv, 0.0, 1.0)).rgb;
-    return max(c - 0.88, 0.0);
+    return s / 5.0;
 }
 
 float hash21(vec2 p) {
@@ -206,13 +121,13 @@ vec3 skyGradient(vec3 dir) {
     vec3 sunTint = mix(vec3(1.00, 0.50, 0.20), vec3(1.00, 0.95, 0.84), sunUp);
     float sd = max(dot(dir, sunDir), 0.0);
 
-    col += sunTint * (pow(sd, 8.0) * 0.18 + pow(sd, 64.0) * 0.45) * sunUp;
-    col += sunTint * smoothstep(0.99955, 0.99985, sd) * 1.8 * sunUp;
+    col += sunTint * (pow(sd, 8.0) * 0.16 + pow(sd, 64.0) * 0.40) * sunUp;
+    col += sunTint * smoothstep(0.99955, 0.99985, sd) * 1.6 * sunUp;
 
     float moonUp = smoothstep(-0.05, 0.15, moonDir.y);
     float md = max(dot(dir, moonDir), 0.0);
-    col += vec3(0.55, 0.66, 1.00) * pow(md, 150.0) * 0.8 * moonUp;
-    col += vec3(0.92, 0.95, 1.00) * smoothstep(0.99965, 0.99990, md) * 1.5 * moonUp;
+    col += vec3(0.55, 0.66, 1.00) * pow(md, 150.0) * 0.7 * moonUp;
+    col += vec3(0.92, 0.95, 1.00) * smoothstep(0.99965, 0.99990, md) * 1.4 * moonUp;
 
     float night = 1.0 - smoothstep(-0.02, 0.18, sunDir.y);
     col += stars(dir) * night * (1.0 - rainStrength) * smoothstep(0.0, 0.25, dir.y);
@@ -228,79 +143,51 @@ void main() {
     vec3 color = texture(colortex0, uv).rgb;
     float depth = texture(depthtex0, uv).r;
     vec3 viewPos = viewPosFromDepth(uv, depth);
-    vec2 px = vec2(1.0 / viewWidth, 1.0 / viewHeight);
 
-    // ---- bloom: 24 reads in two rings ----
-    vec3 bloom = brightAt(uv) * 1.4;
-    float weight = 1.4;
-
-    for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853981;
-        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 3.0 * px);
-        weight += 1.0;
-    }
-    for (int i = 0; i < 16; i++) {
-        float a = float(i) * 0.3926991 + 0.19;
-        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 8.0 * px) * 0.55;
-        weight += 0.55;
-    }
-    bloom /= weight;
-
-    // ---- shadows and corners on solid ground ----
+    // ---- soft shadows ----
     if (depth < 1.0) {
-        vec3 worldPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
-        float sh = softShadow(worldPos);
-        color *= mix(AMBIENT, 1.0, sh);
-        if (isEyeInWater == 0) {
-            color *= ambientOcclusion(uv, depth, viewPos);
+        // Flat normal of the surface, taken from the depth buffer.
+        vec3 flatN = normalize(cross(dFdx(viewPos), dFdy(viewPos)));
+        if (dot(flatN, -normalize(viewPos)) < 0.0) {
+            flatN = -flatN;
         }
+
+        vec3 worldPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
+        vec3 worldN = toWorld(flatN);
+
+        // Lift the sample off the block so it does not shadow itself.
+        float sh = softShadow(worldPos + worldN * 0.12);
+        color *= mix(AMBIENT, 1.0, sh);
     }
 
-    // ---- water reflections ----
-    vec4 waterData = texture(colortex1, uv);
-    if (waterData.a > 0.5 && depth < 1.0 && isEyeInWater == 0) {
-        vec3 worldNormal = normalize(waterData.rgb * 2.0 - 1.0);
-        vec3 viewNormal = normalize(mat3(gbufferModelView) * worldNormal);
-        vec3 rayDir = reflect(normalize(viewPos), viewNormal);
-        vec3 refl = traceReflection(viewPos, rayDir);
-        float fres = pow(1.0 - clamp(dot(-normalize(viewPos), viewNormal), 0.0, 1.0), 4.0);
-        color = mix(color, refl, clamp(fres, 0.0, 1.0) * 0.40);
-    }
-
-    // ---- sky and distance fog ----
+    // ---- sky, or fog on the land ----
     if (depth > 0.9999 && isEyeInWater == 0) {
-        color = skyGradient(screenDir(uv, 1.0));
+        color = skyGradient(toWorld(viewPosFromDepth(uv, 1.0)));
     } else {
-        float dist = length(viewPos);
-        float fog = smoothstep(far * 0.58, far * 0.99, dist);
+        float fog = smoothstep(far * 0.58, far * 0.99, length(viewPos));
         color = mix(color, fogColor, fog * 0.85);
     }
 
     if (isEyeInWater == 1) {
-        float dist = length(viewPos);
         vec3 waterFog = vec3(0.09, 0.26, 0.40);
-        color = mix(color, waterFog, clamp(1.0 - exp(-dist * 0.10), 0.0, 1.0));
+        color = mix(color, waterFog, clamp(1.0 - exp(-length(viewPos) * 0.10), 0.0, 1.0));
     }
-
-    // ---- small soft glow on top ----
-    color += bloom * 0.80;
 
     // ---- color grade ----
     color = clamp(color, 0.0, 1.0);
-    color *= 1.10;
+    color *= 1.06;
 
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = mix(vec3(luma), color, 1.14);
+    color = mix(vec3(luma), color, 1.12);
     color = clamp(color, 0.0, 1.0);
-    color = mix(color, color * color * (3.0 - 2.0 * color), 0.10);
 
-    // ---- vignette ----
+    // ---- soft vignette ----
     vec2 vd = uv - 0.5;
-    color *= 1.0 - dot(vd, vd) * 0.24;
+    color *= 1.0 - dot(vd, vd) * 0.16;
 
     // ---- tiny dither against banding in the sky ----
     float d = fract(sin(dot(uv * vec2(viewWidth, viewHeight), vec2(12.9898, 78.233))) * 43758.5453);
-    color += (d - 0.5) * 0.004;
+    color += (d - 0.5) * 0.003;
 
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
