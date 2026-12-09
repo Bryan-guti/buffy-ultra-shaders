@@ -19,8 +19,8 @@ Si tu PC no es buena, usa **Buffy Lite**.
 2. **Reflejos en el agua**: el agua refleja lo que hay en pantalla, no solo el cielo.
 3. **Agua nueva**: 4 capas de olas moviéndose, ondas de lluvia, brillo del sol, brillo de la luna y transparencia por ángulo.
 4. **Oclusión ambiental (SSAO)**: las esquinas y rincones se ven más oscuros.
-5. **Bloom grande**: la luz se derrama (24 lecturas por pixel).
-6. **Rayos de sol** en el aire, saliendo de las zonas brillantes.
+5. **Bloom** pequeno y suave: la luz se derrama un poco (24 lecturas por pixel).
+6. **Brillo suave** alrededor de las zonas muy claras (sin rayos largos).
 7. **Cielo nuevo**: sol y luna con disco, estrellas de noche, niebla del color del cielo.
 8. **Bajo el agua**: la pantalla se ve azul y la niebla llega cerca.
 9. **Viento** más fuerte en plantas y cultivos.
@@ -51,4 +51,4 @@ Si tu PC no es buena, usa **Buffy Lite**.
 - `shaders/shadow.fsh`: `shadowMapResolution` y `shadowDistance`.
 - `shaders/gbuffers_water.fsh`: la funcion `waveNormal` cambia el tamaño de las olas; el `320.0` del brillo del sol lo hace mas o menos fino.
 - `shaders/final.fsh`: `AMBIENT = 0.84` cambia cuan oscura es la sombra (1.0 = sin sombra).
-- `shaders/final.fsh`: `bloom * 1.05` y `rays * 1.6` cambian la cantidad de luz.
+- `shaders/final.fsh`: `bloom * 0.80` cambia la cantidad de brillo.

@@ -2,8 +2,7 @@
 
 /*
     Buffy Ultra - final pass. It does all the screen work in one place:
-    shadows, ambient occlusion, water reflections, bloom, light shafts,
-    sky, fog, grade.
+    shadows, ambient occlusion, water reflections, bloom, sky, fog, grade.
 
     It reads colortex0 (the scene drawn by the gbuffers) and writes
     to the screen. No extra buffer is needed, so there is nothing
@@ -162,10 +161,11 @@ vec3 traceReflection(vec3 origin, vec3 dir) {
     return skyColor;
 }
 
-// Only the bright part of the scene makes bloom.
+// Only the very bright part of the scene makes bloom. The normal sky
+// stays under the limit, so it does not smear across the screen.
 vec3 brightAt(vec2 uv) {
     vec3 c = texture(colortex0, clamp(uv, 0.0, 1.0)).rgb;
-    return max(c - 0.62, 0.0);
+    return max(c - 0.88, 0.0);
 }
 
 float hash21(vec2 p) {
@@ -230,46 +230,21 @@ void main() {
     vec3 viewPos = viewPosFromDepth(uv, depth);
     vec2 px = vec2(1.0 / viewWidth, 1.0 / viewHeight);
 
-    vec3 sunDir = toWorld(sunPosition);
-
     // ---- bloom: 24 reads in two rings ----
     vec3 bloom = brightAt(uv) * 1.4;
     float weight = 1.4;
 
     for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.7853981;
-        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 4.0 * px);
+        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 3.0 * px);
         weight += 1.0;
     }
     for (int i = 0; i < 16; i++) {
         float a = float(i) * 0.3926991 + 0.19;
-        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 13.0 * px) * 0.55;
+        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 8.0 * px) * 0.55;
         weight += 0.55;
     }
     bloom /= weight;
-
-    // ---- light shafts toward the sun ----
-    vec3 rays = vec3(0.0);
-    float sunUp = smoothstep(-0.05, 0.20, sunDir.y);
-    vec4 sunClip = gbufferProjection * vec4(sunPosition, 1.0);
-
-    if (sunClip.w > 0.0 && sunUp > 0.01) {
-        vec2 sunUV = sunClip.xy / sunClip.w * 0.5 + 0.5;
-        float inView = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
-
-        if (inView > 0.5) {
-            vec2 dir = (sunUV - uv) * 0.85;
-            float wsum = 0.0;
-
-            for (int i = 0; i < 14; i++) {
-                float t = float(i) / 14.0;
-                float w = 1.0 - t * 0.85;
-                rays += brightAt(uv + dir * t) * w;
-                wsum += w;
-            }
-            rays /= max(wsum, 0.0001);
-        }
-    }
 
     // ---- shadows and corners on solid ground ----
     if (depth < 1.0) {
@@ -288,8 +263,8 @@ void main() {
         vec3 viewNormal = normalize(mat3(gbufferModelView) * worldNormal);
         vec3 rayDir = reflect(normalize(viewPos), viewNormal);
         vec3 refl = traceReflection(viewPos, rayDir);
-        float fres = pow(1.0 - clamp(dot(-normalize(viewPos), viewNormal), 0.0, 1.0), 3.0);
-        color = mix(color, refl, clamp(fres, 0.0, 1.0) * 0.55);
+        float fres = pow(1.0 - clamp(dot(-normalize(viewPos), viewNormal), 0.0, 1.0), 4.0);
+        color = mix(color, refl, clamp(fres, 0.0, 1.0) * 0.40);
     }
 
     // ---- sky and distance fog ----
@@ -307,9 +282,8 @@ void main() {
         color = mix(color, waterFog, clamp(1.0 - exp(-dist * 0.10), 0.0, 1.0));
     }
 
-    // ---- add the glow on top ----
-    color += bloom * 1.05;
-    color += rays * 1.6 * sunUp * (1.0 - rainStrength) * (1.0 - depth * 0.45);
+    // ---- small soft glow on top ----
+    color += bloom * 0.80;
 
     // ---- color grade ----
     color = clamp(color, 0.0, 1.0);
