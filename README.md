@@ -50,5 +50,5 @@ Si tu PC no es buena, usa **Buffy Lite**.
 
 - `shaders/shadow.fsh`: `shadowMapResolution` y `shadowDistance`.
 - `shaders/gbuffers_water.fsh`: la funcion `waveNormal` cambia el tamaño de las olas; el `320.0` del brillo del sol lo hace mas o menos fino.
-- `shaders/composite.fsh`: `AMBIENT = 0.82` cambia cuan oscura es la sombra (1.0 = sin sombra).
+- `shaders/final.fsh`: `AMBIENT = 0.84` cambia cuan oscura es la sombra (1.0 = sin sombra).
 - `shaders/final.fsh`: `bloom * 1.05` y `rays * 1.6` cambian la cantidad de luz.
