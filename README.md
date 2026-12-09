@@ -20,7 +20,7 @@ Si tu PC no es buena, usa **Buffy Lite**.
 3. **Cielo nuevo**: sol y luna con disco, degradado mas profundo, estrellas de noche.
 4. **Niebla** del color del cielo, más densa en la distancia.
 5. **Bajo el agua**: la pantalla se ve azul y la niebla llega cerca.
-6. **Viento** en plantas y cultivos.
+6. **Viento** en plantas, cultivos y hojas de los arboles (las hojas se mueven poco, en rachas).
 7. **Color** con un poco más de contraste y viñeta suave.
 
 ## Qué NO hace
@@ -46,6 +46,7 @@ Si tu PC no es buena, usa **Buffy Lite**.
 ## Ajustes rapidos
 
 - `shaders/shadow.fsh`: `shadowMapResolution` y `shadowDistance`.
+- `shaders/gbuffers_terrain.vsh`: en `if (leaf)` el `float amp = 0.030;` cambia cuanto se mueven las hojas. Mas grande = mas viento.
 - `shaders/gbuffers_water.fsh`: la funcion `waveNormal` cambia el tamaño de las olas; el `320.0` del brillo del sol lo hace mas o menos fino.
 - `shaders/final.fsh`: `AMBIENT = 0.84` cambia cuan oscura es la sombra (1.0 = sin sombra).
 - `shaders/final.fsh`: `color *= 1.06` cambia el brillo general.
