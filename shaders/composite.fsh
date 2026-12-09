@@ -35,7 +35,8 @@ layout(location = 0) out vec4 fragColor;
 
 in vec2 texcoord;
 
-const float AMBIENT = 0.55;
+// How bright a shadowed block stays. 1.0 means no shadow at all.
+const float AMBIENT = 0.82;
 
 vec3 viewPosFromDepth(vec2 uv, float d) {
     vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
@@ -117,8 +118,8 @@ float ambientOcclusion(vec2 uv, float depth, vec3 viewPos) {
         occ += facing * (1.0 - smoothstep(0.0, radius * 4.0, len));
     }
 
-    float ao = 1.0 - occ * 0.085;
-    return clamp(ao, 0.55, 1.0);
+    float ao = 1.0 - occ * 0.035;
+    return clamp(ao, 0.80, 1.0);
 }
 
 // Screen space reflection. Returns the sky color when it finds nothing.

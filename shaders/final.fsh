@@ -5,12 +5,11 @@
 
     1. Sky gradient with sun disc, moon and stars.
     2. Distance fog.
-    3. Bloom plus light shafts toward the sun.
+    3. Bloom plus light shafts toward the sun (made here, no extra pass).
     4. Color grade, vignette and dither.
 */
 
-uniform sampler2D colortex0;
-uniform sampler2D colortex3;
+uniform sampler2D colortex2;
 uniform sampler2D depthtex0;
 
 uniform mat4 gbufferProjection;
@@ -46,6 +45,12 @@ float screenDist(vec2 uv, float depth) {
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec4 view = gbufferProjectionInverse * clip;
     return length(view.xyz / view.w);
+}
+
+// Only the bright part of the scene makes bloom.
+vec3 brightAt(vec2 uv) {
+    vec3 c = texture(colortex2, clamp(uv, 0.0, 1.0)).rgb;
+    return max(c - 0.62, 0.0);
 }
 
 float hash21(vec2 p) {
@@ -89,13 +94,13 @@ vec3 skyGradient(vec3 dir) {
     float sd = max(dot(dir, sunDir), 0.0);
 
     // Wide warm glow, then the hard disc of the sun.
-    col += sunTint * (pow(sd, 8.0) * 0.22 + pow(sd, 64.0) * 0.60) * sunUp;
-    col += sunTint * smoothstep(0.99955, 0.99985, sd) * 2.2 * sunUp;
+    col += sunTint * (pow(sd, 8.0) * 0.18 + pow(sd, 64.0) * 0.45) * sunUp;
+    col += sunTint * smoothstep(0.99955, 0.99985, sd) * 1.8 * sunUp;
 
     float moonUp = smoothstep(-0.05, 0.15, moonDir.y);
     float md = max(dot(dir, moonDir), 0.0);
-    col += vec3(0.55, 0.66, 1.00) * pow(md, 150.0) * 0.9 * moonUp;
-    col += vec3(0.92, 0.95, 1.00) * smoothstep(0.99965, 0.99990, md) * 1.6 * moonUp;
+    col += vec3(0.55, 0.66, 1.00) * pow(md, 150.0) * 0.8 * moonUp;
+    col += vec3(0.92, 0.95, 1.00) * smoothstep(0.99965, 0.99990, md) * 1.5 * moonUp;
 
     // Stars only at night and when it is not raining.
     float night = 1.0 - smoothstep(-0.02, 0.18, sunDir.y);
@@ -109,14 +114,29 @@ vec3 skyGradient(vec3 dir) {
 
 void main() {
     vec2 uv = texcoord;
-    vec3 color = texture(colortex0, uv).rgb;
-    vec3 bloom = texture(colortex3, uv).rgb;
+    vec3 color = texture(colortex2, uv).rgb;
     float depth = texture(depthtex0, uv).r;
 
     vec3 sunDir = toWorld(sunPosition);
+    vec2 px = vec2(1.0 / viewWidth, 1.0 / viewHeight);
 
-    // ---- bloom ----
-    color += bloom * 1.35;
+    // ---- bloom: 24 reads in two rings ----
+    vec3 bloom = brightAt(uv) * 1.4;
+    float weight = 1.4;
+
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853981;
+        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 4.0 * px);
+        weight += 1.0;
+    }
+    for (int i = 0; i < 16; i++) {
+        float a = float(i) * 0.3926991 + 0.19;
+        bloom += brightAt(uv + vec2(cos(a), sin(a)) * 13.0 * px) * 0.55;
+        weight += 0.55;
+    }
+    bloom /= weight;
+
+    color += bloom * 1.05;
 
     // ---- light shafts toward the sun ----
     vec4 sunClip = gbufferProjection * vec4(sunPosition, 1.0);
@@ -132,14 +152,13 @@ void main() {
 
             for (int i = 0; i < 14; i++) {
                 float t = float(i) / 14.0;
-                vec2 suv = uv + dir * t;
                 float w = 1.0 - t * 0.85;
-                rays += texture(colortex3, clamp(suv, 0.0, 1.0)).rgb * w;
+                rays += brightAt(uv + dir * t) * w;
                 wsum += w;
             }
 
             rays /= max(wsum, 0.0001);
-            color += rays * 2.4 * sunUp * (1.0 - rainStrength) * (1.0 - depth * 0.45);
+            color += rays * 1.6 * sunUp * (1.0 - rainStrength) * (1.0 - depth * 0.45);
         }
     }
 
@@ -148,8 +167,8 @@ void main() {
         color = skyGradient(screenDir(uv, 1.0));
     } else {
         float dist = screenDist(uv, depth);
-        float fog = smoothstep(far * 0.48, far * 0.97, dist);
-        color = mix(color, fogColor, fog * 0.92);
+        float fog = smoothstep(far * 0.58, far * 0.99, dist);
+        color = mix(color, fogColor, fog * 0.85);
     }
 
     if (isEyeInWater == 1) {
@@ -160,17 +179,18 @@ void main() {
     }
 
     // ---- color grade ----
+    // A small lift keeps the dark blocks readable.
     color = clamp(color, 0.0, 1.0);
+    color *= 1.10;
 
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = mix(vec3(luma), color, 1.18);
+    color = mix(vec3(luma), color, 1.14);
     color = clamp(color, 0.0, 1.0);
-    color = mix(color, color * color * (3.0 - 2.0 * color), 0.22);
-    color *= 1.04;
+    color = mix(color, color * color * (3.0 - 2.0 * color), 0.10);
 
     // ---- vignette ----
     vec2 vd = uv - 0.5;
-    color *= 1.0 - dot(vd, vd) * 0.32;
+    color *= 1.0 - dot(vd, vd) * 0.24;
 
     // ---- tiny dither against banding in the sky ----
     float d = fract(sin(dot(uv * vec2(viewWidth, viewHeight), vec2(12.9898, 78.233))) * 43758.5453);
