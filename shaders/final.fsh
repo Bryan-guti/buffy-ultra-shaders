@@ -48,7 +48,10 @@ const float VIVID = 1.32;
 
 // Water. A small factor means clear water that you can see through.
 const float WATER_FOG = 0.045;
-const vec3 WATER_TINT = vec3(0.10, 0.34, 0.46);
+
+// Water colour. Dark blue when you look down, bright cyan when you look up.
+const vec3 WATER_DEEP = vec3(0.030, 0.170, 0.330);
+const vec3 WATER_SHALLOW = vec3(0.150, 0.470, 0.620);
 
 vec3 toWorld(vec3 viewDir) {
     return normalize(mat3(gbufferModelViewInverse) * viewDir);
@@ -194,9 +197,14 @@ float sunShafts(vec2 uv) {
     }
     open /= 10.0;
 
-    // Thin bands that move slowly.
-    float bands = 0.55 + 0.45 * sin(dist * 26.0 - frameTimeCounter * 0.7);
-    float falloff = pow(1.0 - dist, 1.5);
+    // Two layers of thin streaks, moving slowly. The sharp power makes the
+    // light come in bands, as it does through real water.
+    float t = frameTimeCounter;
+    float b1 = 0.5 + 0.5 * sin(dist * 17.0 - t * 0.45);
+    float b2 = 0.5 + 0.5 * sin(dist * 39.0 + t * 0.30 + 1.7);
+    float bands = pow(b1, 3.0) * 0.75 + pow(b2, 7.0) * 0.45 + 0.12;
+
+    float falloff = pow(1.0 - dist, 1.10);
     return open * bands * falloff * up * (1.0 - rainStrength * 0.7);
 }
 
@@ -231,18 +239,36 @@ void main() {
         color = mix(color, fogColor, fog * 0.85);
     }
 
-    // ---- under the water: clear water, caustics and sun shafts ----
+    // ---- under the water ----
     if (isEyeInWater == 1) {
-        float wf = clamp(1.0 - exp(-length(viewPos) * WATER_FOG), 0.0, 1.0);
-        color = mix(color, WATER_TINT, wf);
+        vec3 eyeWorld = (gbufferModelViewInverse * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec3 dirW = normalize(worldPos - eyeWorld);
+        vec3 sunW = toWorld(normalize(sunPosition));
 
-        float sunUp = smoothstep(-0.02, 0.20, toWorld(normalize(sunPosition)).y);
+        float sunUp = smoothstep(-0.02, 0.20, sunW.y);
+        float sunAmt = sunUp * (1.0 - rainStrength * 0.8);
+
+        // 1. Water colour. Down is dark blue, up is bright cyan.
+        float upness = clamp(dirW.y, -1.0, 1.0) * 0.5 + 0.5;
+        vec3 waterCol = mix(WATER_DEEP, WATER_SHALLOW, upness);
+
+        float wf = clamp(1.0 - exp(-length(viewPos) * WATER_FOG), 0.0, 1.0);
+        color = mix(color, waterCol, wf);
+
+        // 2. Big soft sun glow from above, with a small bright core.
+        float sd = max(dot(dirW, sunW), 0.0);
+        float glow = pow(sd, 3.0) * 0.30
+                   + pow(sd, 24.0) * 0.55
+                   + pow(sd, 400.0) * 0.90;
+        color += vec3(0.72, 0.93, 1.00) * glow * sunAmt;
+
+        // 3. Thin lines of light on the floor.
         if (solid) {
-            vec3 lines = vec3(1.00, 0.99, 0.94) * causticsLines(worldPos);
-            color += lines * 0.10 * sunUp * (1.0 - rainStrength * 0.8);
+            color += vec3(1.00, 0.99, 0.94) * causticsLines(worldPos) * 0.13 * sunAmt;
         }
 
-        color += vec3(0.58, 0.82, 1.00) * sunShafts(uv) * 0.38;
+        // 4. Rays of light that fall from the sun through the water.
+        color += vec3(0.62, 0.86, 1.00) * sunShafts(uv) * 0.55;
     }
 
     // ---- vivid color grade ----
