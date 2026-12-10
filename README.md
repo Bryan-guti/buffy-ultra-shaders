@@ -2,7 +2,7 @@
 
 Paquete de shaders **pesado** para Minecraft. La version fuerte de Buffy Lite.
 
-**Version 1.1:** mas detalle en los bloques, filtro vivido y sombras mas claras.
+**Version 1.2:** agua cristalina, olas reales, lava caliente y rayos de sol bajo el agua.
 
 ## Aviso
 
@@ -18,16 +18,22 @@ Si tu PC no es buena, usa **Buffy Lite**.
 ## Qué hace (contra Buffy Lite)
 
 1. **Sombras suaves y claras** del sol y la luna. Shadow map de 2048 con 9 lecturas por pixel.
-2. **Agua nueva**: 4 capas de olas moviéndose, ondas de lluvia, reflejo del cielo, brillo del sol, brillo de la luna y transparencia por ángulo.
+2. **Agua nueva**: el agua se mueve de verdad (sube y baja), 4 capas de olas,
+   ondas de lluvia, reflejo del cielo, brillo del sol, brillo de la luna y
+   transparencia por ángulo.
 3. **Cielo nuevo**: sol y luna con disco, degradado mas profundo, estrellas de noche.
 4. **Niebla** del color del cielo, más densa en la distancia.
-5. **Bajo el agua**: la pantalla se ve azul y la niebla llega cerca.
+5. **Bajo el agua**: el agua tiñe la pantalla de azul, pero se ve lejos.
 6. **Viento** en plantas, cultivos y hojas de los arboles (las hojas se mueven poco, en rachas).
 7. **Color vivido**: 32% mas de saturacion, curva de contraste suave, luz calida y
    sombra fria. Las sombras son mas oscuras y con un tono azul de cielo.
 8. **Mas detalle en los bloques**: textura mas nitida, luz de relieve (la textura
    toma luz como si tuviera bultos) y un cambio de color muy pequeño por bloque.
-9. **Viñeta** suave.
+9. **Agua cristalina**: se ve el fondo. La niebla del agua llega mucho mas lejos.
+10. **Rayos de sol bajo el agua**: se ven las franjas de luz y la luz rebota en el
+    fondo como encima de una piscina.
+11. **Lava con calor**: se mueve, brilla y cambia de brillo como si respirara.
+12. **Viñeta** suave.
 
 ## Qué NO hace
 
@@ -59,3 +65,7 @@ Si tu PC no es buena, usa **Buffy Lite**.
 - `shaders/gbuffers_terrain.fsh`: `0.60` y `0.30` son la fuerza de la luz de relieve. 0.0 = sin relieve.
 - `shaders/gbuffers_terrain.fsh`: `0.982 + 0.036 * h` es el cambio de color por bloque. Pon `1.0` para quitarlo.
 - `shaders/final.fsh`: `color *= 1.05` cambia el brillo general.
+- `shaders/final.fsh`: `WATER_FOG = 0.045` es la claridad del agua. Mas bajo = mas claro.
+- `shaders/final.fsh`: `sunShafts(uv) * 0.38` es la fuerza de los rayos bajo el agua.
+- `shaders/gbuffers_water.vsh`: `0.055`, `0.035` y `0.045` son la altura de las olas.
+- `shaders/gbuffers_terrain.fsh`: en `if (lava)` los numeros `1.18` y `0.16` son el brillo de la lava.
