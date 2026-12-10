@@ -13,6 +13,7 @@ out vec2 lmcoord;
 out vec4 vColor;
 out vec3 worldNormal;
 out vec3 worldPos;
+flat out int blockId;
 
 void main() {
     vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
@@ -22,6 +23,9 @@ void main() {
     int id = int(mc_Entity.x + 0.5);
     bool plant = (id >= 10001 && id <= 10004);
     bool leaf = (id == 10006);
+
+    // The fragment shader needs the id to heat the lava.
+    blockId = id;
 
     if (plant) {
         float h = clamp(wPos.y - floor(wPos.y), 0.0, 1.0);

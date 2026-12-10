@@ -3,8 +3,8 @@
 /*
     Buffy Ultra - final pass.
 
-    It adds: soft shadows, the new sky, distance fog, the blue haze
-    under water, a vivid color grade and a soft vignette.
+    It adds: soft shadows, the new sky, distance fog, water caustics, sun
+    shafts under the water, a vivid color grade and a soft vignette.
 
     It reads colortex0 (the scene, drawn by the gbuffers) and writes
     to the screen. Nothing is kept between passes, so no picture can
@@ -15,6 +15,7 @@ uniform sampler2D colortex0;
 uniform sampler2D depthtex0;
 uniform sampler2D shadowtex0;
 
+uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 shadowModelView;
@@ -44,6 +45,10 @@ const vec3 SHADOW_TINT = vec3(0.94, 0.98, 1.06);
 
 // Saturation of the colour grade. 1.0 is the game colour, 1.32 is vivid.
 const float VIVID = 1.32;
+
+// Water. A small factor means clear water that you can see through.
+const float WATER_FOG = 0.045;
+const vec3 WATER_TINT = vec3(0.10, 0.34, 0.46);
 
 vec3 toWorld(vec3 viewDir) {
     return normalize(mat3(gbufferModelViewInverse) * viewDir);
@@ -148,21 +153,63 @@ vec3 skyGradient(vec3 dir) {
     return col;
 }
 
+// Dancing light on the sea floor. Two moving layers of a soft grid.
+vec3 caustics(vec3 p) {
+    float t = frameTimeCounter;
+    vec2 a = p.xz * 0.60 + vec2(t * 0.24, t * 0.18);
+    vec2 b = p.xz * 0.40 - vec2(t * 0.15, t * 0.21);
+    float c1 = abs(sin(a.x) * sin(a.y));
+    float c2 = abs(sin(b.x + b.y) * sin(b.x - b.y));
+    float c = pow(clamp(c1 * c2 * 2.8, 0.0, 1.0), 2.0);
+    return vec3(1.00, 0.98, 0.88) * c;
+}
+
+// Sun shafts under the water: long bands between the eye and the sun.
+float sunShafts(vec2 uv) {
+    vec3 sunDir = normalize(sunPosition);
+    float up = smoothstep(-0.02, 0.20, toWorld(sunDir).y);
+    if (up <= 0.0) {
+        return 0.0;
+    }
+
+    vec4 clip = gbufferProjection * vec4(sunDir * 100.0, 1.0);
+    if (clip.w <= 0.0) {
+        return 0.0;
+    }
+    vec2 sunUV = (clip.xy / clip.w) * 0.5 + 0.5;
+    vec2 dir = sunUV - uv;
+    float dist = clamp(length(dir), 0.0, 1.0);
+
+    // The open water on the way to the sun lets the light through.
+    float open = 0.0;
+    for (int i = 1; i <= 10; i++) {
+        vec2 suv = clamp(uv + dir * (float(i) / 10.0) * 0.9, vec2(0.002), vec2(0.998));
+        open += step(0.9999, texture(depthtex0, suv).r);
+    }
+    open /= 10.0;
+
+    // Thin bands that move slowly.
+    float bands = 0.55 + 0.45 * sin(dist * 26.0 - frameTimeCounter * 0.7);
+    float falloff = pow(1.0 - dist, 1.5);
+    return open * bands * falloff * up * (1.0 - rainStrength * 0.7);
+}
+
 void main() {
     vec2 uv = texcoord;
     vec3 color = texture(colortex0, uv).rgb;
     float depth = texture(depthtex0, uv).r;
     vec3 viewPos = viewPosFromDepth(uv, depth);
+    vec3 worldPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
+    bool solid = depth < 0.9999;
 
     // ---- soft shadows ----
-    if (depth < 1.0) {
+    if (solid) {
         // Flat normal of the surface, taken from the depth buffer.
         vec3 flatN = normalize(cross(dFdx(viewPos), dFdy(viewPos)));
         if (dot(flatN, -normalize(viewPos)) < 0.0) {
             flatN = -flatN;
         }
 
-        vec3 worldPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
         vec3 worldN = toWorld(flatN);
 
         // Lift the sample off the block so it does not shadow itself.
@@ -171,16 +218,24 @@ void main() {
     }
 
     // ---- sky, or fog on the land ----
-    if (depth > 0.9999 && isEyeInWater == 0) {
+    if (!solid && isEyeInWater == 0) {
         color = skyGradient(toWorld(viewPosFromDepth(uv, 1.0)));
     } else {
         float fog = smoothstep(far * 0.58, far * 0.99, length(viewPos));
         color = mix(color, fogColor, fog * 0.85);
     }
 
+    // ---- under the water: clear water, caustics and sun shafts ----
     if (isEyeInWater == 1) {
-        vec3 waterFog = vec3(0.09, 0.26, 0.40);
-        color = mix(color, waterFog, clamp(1.0 - exp(-length(viewPos) * 0.10), 0.0, 1.0));
+        float wf = clamp(1.0 - exp(-length(viewPos) * WATER_FOG), 0.0, 1.0);
+        color = mix(color, WATER_TINT, wf);
+
+        float sunUp = smoothstep(-0.02, 0.20, toWorld(normalize(sunPosition)).y);
+        if (solid) {
+            color += caustics(worldPos) * 0.26 * sunUp * (1.0 - rainStrength * 0.8);
+        }
+
+        color += vec3(0.58, 0.82, 1.00) * sunShafts(uv) * 0.38;
     }
 
     // ---- vivid color grade ----
