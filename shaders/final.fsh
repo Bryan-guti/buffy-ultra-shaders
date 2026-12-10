@@ -156,20 +156,20 @@ vec3 skyGradient(vec3 dir) {
     return col;
 }
 
-// Light on the sea floor: thin lines, wide apart, and slow. The eye reads
-// them as light through moving water, not as a pattern.
-float causticsLines(vec3 p) {
-    float t = frameTimeCounter * 0.30;
-    vec2 q = p.xz * 0.34;
+// Soft light shapes on the sea floor. Not lines: round patches that bend,
+// stay wide apart and fade out a few blocks from the eye.
+float caustics(vec3 p) {
+    float t = frameTimeCounter * 0.25;
+    vec2 q = p.xz * 0.22 + vec2(t * 0.09, -t * 0.06);
 
-    float a = sin((q.x + q.y) * 1.60 + t);
-    float b = sin((q.x - q.y) * 1.90 - t * 0.80);
-    float c = sin((q.x * 0.70 - q.y) * 1.30 + t * 0.60);
+    // Bend the space, so the shapes never make a straight grid.
+    q += vec2(sin(q.y * 0.70 + t), cos(q.x * 0.60 - t)) * 1.10;
 
-    // Only the place where a wave crosses zero is bright: a thin line.
-    float l = pow(1.0 - abs(a), 22.0)
-            + pow(1.0 - abs(b), 22.0)
-            + pow(1.0 - abs(c), 14.0);
+    float a = sin(q.x * 1.05 + q.y * 0.35 + t * 0.50);
+    float b = sin(q.x * 0.62 - q.y * 1.10 + t * 0.40 + 1.3);
+
+    // One soft round shape per crossing. No thin lines.
+    float l = pow(0.5 + 0.5 * a * b, 7.0);
     return clamp(l, 0.0, 1.0);
 }
 
@@ -216,6 +216,10 @@ void main() {
     vec3 worldPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
     bool solid = depth < 0.9999;
 
+    // How much the face looks up. Light on the sea floor only touches the
+    // faces that look up, so walls stay clean.
+    float upFace = 0.0;
+
     // ---- soft shadows ----
     if (solid) {
         // Flat normal of the surface, taken from the depth buffer.
@@ -229,6 +233,8 @@ void main() {
         // Lift the sample off the block so it does not shadow itself.
         float sh = softShadow(worldPos + worldN * 0.12);
         color *= mix(AMBIENT * SHADOW_TINT, vec3(1.0), sh);
+
+        upFace = clamp(worldN.y, 0.0, 1.0);
     }
 
     // ---- sky, or fog on the land ----
@@ -262,9 +268,11 @@ void main() {
                    + pow(sd, 400.0) * 0.90;
         color += vec3(0.72, 0.93, 1.00) * glow * sunAmt;
 
-        // 3. Thin lines of light on the floor.
+        // 3. Soft shapes of light on the floor. Close to the eye only, so the
+        // pattern never shows as a grid in the distance.
         if (solid) {
-            color += vec3(1.00, 0.99, 0.94) * causticsLines(worldPos) * 0.13 * sunAmt;
+            float near = 1.0 - smoothstep(6.0, 22.0, length(viewPos));
+            color += vec3(1.00, 0.99, 0.94) * caustics(worldPos) * 0.10 * sunAmt * upFace * near;
         }
 
         // 4. Rays of light that fall from the sun through the water.

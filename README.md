@@ -2,7 +2,7 @@
 
 Paquete de shaders **pesado** para Minecraft. La version fuerte de Buffy Lite.
 
-**Version 1.3:** agua cristalina, olas reales, lava caliente y luz de sol bajo el agua.
+**Version 1.3.1:** agua cristalina, olas reales, lava caliente y luz de sol bajo el agua.
 Agua azul oscuro si miras abajo y azul claro si miras arriba, como en el mar de verdad.
 
 ## Aviso
@@ -32,7 +32,7 @@ Si tu PC no es buena, usa **Buffy Lite**.
    toma luz como si tuviera bultos) y un cambio de color muy pequeño por bloque.
 9. **Agua cristalina**: se ve el fondo. La niebla del agua llega mucho mas lejos.
 10. **Luz bajo el agua**: un gran resplandor azul claro alrededor del sol, franjas
-    de luz que bajan por el agua y lineas finas y lentas en el fondo.
+    de luz que bajan por el agua y unas manchas suaves de luz en el fondo.
 11. **Lava con calor**: brilla y cambia de brillo poco a poco. Su imagen no cambia.
 12. **Viñeta** suave.
 
@@ -72,5 +72,5 @@ Si tu PC no es buena, usa **Buffy Lite**.
 - `shaders/final.fsh`: `sunShafts(uv) * 0.55` es la fuerza de las franjas bajo el agua.
 - `shaders/gbuffers_water.vsh`: `0.055`, `0.035` y `0.045` son la altura de las olas.
 - `shaders/gbuffers_terrain.fsh`: en `if (lava)` los numeros `1.02` y `0.10` son el brillo de la lava.
-- `shaders/final.fsh`: en `causticsLines` los numeros `22.0`, `22.0` y `14.0` hacen las lineas
-  mas finas (mas grande = mas fino) y `0.34` las separa mas.
+- `shaders/final.fsh`: en `caustics` el `0.22` separa las manchas (mas pequeño = mas grandes)
+  y el `7.0` las hace mas suaves. Solo se ven a menos de 22 bloques.
