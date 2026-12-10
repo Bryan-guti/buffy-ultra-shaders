@@ -153,15 +153,21 @@ vec3 skyGradient(vec3 dir) {
     return col;
 }
 
-// Dancing light on the sea floor. Two moving layers of a soft grid.
-vec3 caustics(vec3 p) {
-    float t = frameTimeCounter;
-    vec2 a = p.xz * 0.60 + vec2(t * 0.24, t * 0.18);
-    vec2 b = p.xz * 0.40 - vec2(t * 0.15, t * 0.21);
-    float c1 = abs(sin(a.x) * sin(a.y));
-    float c2 = abs(sin(b.x + b.y) * sin(b.x - b.y));
-    float c = pow(clamp(c1 * c2 * 2.8, 0.0, 1.0), 2.0);
-    return vec3(1.00, 0.98, 0.88) * c;
+// Light on the sea floor: thin lines, wide apart, and slow. The eye reads
+// them as light through moving water, not as a pattern.
+float causticsLines(vec3 p) {
+    float t = frameTimeCounter * 0.30;
+    vec2 q = p.xz * 0.34;
+
+    float a = sin((q.x + q.y) * 1.60 + t);
+    float b = sin((q.x - q.y) * 1.90 - t * 0.80);
+    float c = sin((q.x * 0.70 - q.y) * 1.30 + t * 0.60);
+
+    // Only the place where a wave crosses zero is bright: a thin line.
+    float l = pow(1.0 - abs(a), 22.0)
+            + pow(1.0 - abs(b), 22.0)
+            + pow(1.0 - abs(c), 14.0);
+    return clamp(l, 0.0, 1.0);
 }
 
 // Sun shafts under the water: long bands between the eye and the sun.
@@ -232,7 +238,8 @@ void main() {
 
         float sunUp = smoothstep(-0.02, 0.20, toWorld(normalize(sunPosition)).y);
         if (solid) {
-            color += caustics(worldPos) * 0.26 * sunUp * (1.0 - rainStrength * 0.8);
+            vec3 lines = vec3(1.00, 0.99, 0.94) * causticsLines(worldPos);
+            color += lines * 0.10 * sunUp * (1.0 - rainStrength * 0.8);
         }
 
         color += vec3(0.58, 0.82, 1.00) * sunShafts(uv) * 0.38;

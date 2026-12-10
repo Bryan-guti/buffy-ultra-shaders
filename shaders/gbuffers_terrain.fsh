@@ -7,7 +7,7 @@
     1. A sharper texture, so stone, wood and dirt show more detail.
     2. Relief light: the texture takes light as if it had bumps.
     3. A very small colour change per block, so big walls are not flat.
-    4. Heat on lava: the cracks move and the block glows and breathes.
+    4. Heat on lava: the block glows and breathes, with no picture changes.
     5. The vanilla lightmap and a weak sun direction, as before.
 */
 
@@ -42,20 +42,28 @@ void main() {
     float closeUp = 1.0 - smoothstep(0.004, 0.02, max(tx.x, tx.y));
 
     bool lava = (blockId == 10007);
-
-    // Lava: the picture moves a little, as if it were boiling.
     vec2 uv = texcoord;
-    if (lava) {
-        float t = frameTimeCounter;
-        uv += vec2(sin(t * 1.30 + worldPos.z * 1.7 + worldPos.y * 0.9),
-                   cos(t * 1.10 + worldPos.x * 1.5 - worldPos.y * 1.1)) * 0.018;
-    }
 
     vec4 center = texture(gtexture, uv);
     vec3 left = texture(gtexture, uv - vec2(tx.x, 0.0)).rgb;
     vec3 right = texture(gtexture, uv + vec2(tx.x, 0.0)).rgb;
     vec3 down = texture(gtexture, uv - vec2(0.0, tx.y)).rgb;
     vec3 up = texture(gtexture, uv + vec2(0.0, tx.y)).rgb;
+
+    // Lava keeps the vanilla picture. No sharpening and no relief: they
+    // turned the lava into white bands. Only a soft heat pulse is added.
+    if (lava) {
+        if (center.a * vColor.a < 0.1) {
+            discard;
+        }
+        vec3 base = texture(lightmap, lmcoord).rgb * center.rgb * vColor.rgb;
+        float t = frameTimeCounter;
+        float pulse = 0.5 + 0.5 * sin(t * 1.10 + worldPos.x * 0.35 + worldPos.z * 0.30);
+
+        vec3 hot = base * (1.02 + 0.10 * pulse) + vec3(0.10, 0.03, 0.00) * pulse;
+        fragColor = vec4(clamp(hot, 0.0, 1.0), center.a * vColor.a);
+        return;
+    }
 
     // 1. Sharpen. The weights add up to 1, so the brightness stays the same.
     vec3 albedo = center.rgb * 1.9 - (left + right + down + up) * 0.225;
@@ -94,18 +102,6 @@ void main() {
     // 3. A small colour change per block. Life on big surfaces.
     float h = hash(floor(worldPos.xz) + floor(worldPos.y) * 3.7);
     color *= 0.982 + 0.036 * h;
-
-    // 4. Heat on lava. It glows, it breathes, and the edges are warmer.
-    if (lava) {
-        float t = frameTimeCounter;
-        float breathe = 0.5 + 0.5 * sin(t * 1.7 + worldPos.x * 0.6 + worldPos.z * 0.45);
-        float crack = clamp(luma(albedo) * 1.6, 0.0, 1.0);
-
-        color *= 1.18 + 0.16 * breathe;
-        color += vec3(0.34, 0.10, 0.01) * (0.35 + 0.65 * breathe);
-        color += vec3(1.00, 0.42, 0.06) * crack * 0.22 * (0.6 + 0.4 * breathe);
-        color = clamp(color, 0.0, 1.0);
-    }
 
     fragColor = vec4(color, center.a * vColor.a);
 }

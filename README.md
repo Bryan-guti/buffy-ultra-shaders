@@ -2,7 +2,8 @@
 
 Paquete de shaders **pesado** para Minecraft. La version fuerte de Buffy Lite.
 
-**Version 1.2:** agua cristalina, olas reales, lava caliente y rayos de sol bajo el agua.
+**Version 1.2.1:** agua cristalina, olas reales, lava caliente y rayos de sol bajo el agua.
+En esta version la lava conserva su imagen y la luz del fondo son lineas finas.
 
 ## Aviso
 
@@ -30,9 +31,9 @@ Si tu PC no es buena, usa **Buffy Lite**.
 8. **Mas detalle en los bloques**: textura mas nitida, luz de relieve (la textura
    toma luz como si tuviera bultos) y un cambio de color muy pequeño por bloque.
 9. **Agua cristalina**: se ve el fondo. La niebla del agua llega mucho mas lejos.
-10. **Rayos de sol bajo el agua**: se ven las franjas de luz y la luz rebota en el
-    fondo como encima de una piscina.
-11. **Lava con calor**: se mueve, brilla y cambia de brillo como si respirara.
+10. **Rayos de sol bajo el agua**: se ven las franjas de luz, y en el fondo unas
+    lineas finas y lentas, como luz que pasa por el agua.
+11. **Lava con calor**: brilla y cambia de brillo poco a poco. Su imagen no cambia.
 12. **Viñeta** suave.
 
 ## Qué NO hace
@@ -68,4 +69,6 @@ Si tu PC no es buena, usa **Buffy Lite**.
 - `shaders/final.fsh`: `WATER_FOG = 0.045` es la claridad del agua. Mas bajo = mas claro.
 - `shaders/final.fsh`: `sunShafts(uv) * 0.38` es la fuerza de los rayos bajo el agua.
 - `shaders/gbuffers_water.vsh`: `0.055`, `0.035` y `0.045` son la altura de las olas.
-- `shaders/gbuffers_terrain.fsh`: en `if (lava)` los numeros `1.18` y `0.16` son el brillo de la lava.
+- `shaders/gbuffers_terrain.fsh`: en `if (lava)` los numeros `1.02` y `0.10` son el brillo de la lava.
+- `shaders/final.fsh`: en `causticsLines` los numeros `22.0`, `22.0` y `14.0` hacen las lineas
+  mas finas (mas grande = mas fino) y `0.34` las separa mas.
