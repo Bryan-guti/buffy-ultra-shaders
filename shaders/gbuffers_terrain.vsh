@@ -12,6 +12,7 @@ out vec2 texcoord;
 out vec2 lmcoord;
 out vec4 vColor;
 out vec3 worldNormal;
+out vec3 worldPos;
 
 void main() {
     vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
@@ -48,6 +49,8 @@ void main() {
 
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+
+    worldPos = wPos;
 
     vec3 n = gl_NormalMatrix * gl_Normal;
     if (length(n) > 0.0001) {

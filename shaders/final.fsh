@@ -4,7 +4,7 @@
     Buffy Ultra - final pass.
 
     It adds: soft shadows, the new sky, distance fog, the blue haze
-    under water, a light color grade and a soft vignette.
+    under water, a vivid color grade and a soft vignette.
 
     It reads colortex0 (the scene, drawn by the gbuffers) and writes
     to the screen. Nothing is kept between passes, so no picture can
@@ -36,7 +36,14 @@ layout(location = 0) out vec4 fragColor;
 in vec2 texcoord;
 
 // How bright a shadowed block stays. 1.0 means no shadow at all.
-const float AMBIENT = 0.84;
+// 0.72 makes the shadows clear without making them black.
+const float AMBIENT = 0.72;
+
+// Colour of the shadow. A little blue reads as "sky light", not as dirt.
+const vec3 SHADOW_TINT = vec3(0.94, 0.98, 1.06);
+
+// Saturation of the colour grade. 1.0 is the game colour, 1.32 is vivid.
+const float VIVID = 1.32;
 
 vec3 toWorld(vec3 viewDir) {
     return normalize(mat3(gbufferModelViewInverse) * viewDir);
@@ -65,7 +72,7 @@ float shadowTap(vec4 clip) {
     return step(sp.z, texture(shadowtex0, sp.xy).r);
 }
 
-// Five taps. worldPos is already lifted off the surface, so the surface
+// Nine taps. worldPos is already lifted off the surface, so the surface
 // does not shadow itself (no noise on slopes).
 float softShadow(vec3 worldPos) {
     vec4 base = shadowProjection * (shadowModelView * vec4(worldPos, 1.0));
@@ -74,13 +81,16 @@ float softShadow(vec3 worldPos) {
         return 1.0;
     }
 
-    float size = 2.0 / 2048.0;
-    float s = shadowTap(base);
-    s += shadowTap(base + vec4( size * base.w, 0.0, 0.0, 0.0));
-    s += shadowTap(base + vec4(-size * base.w, 0.0, 0.0, 0.0));
-    s += shadowTap(base + vec4(0.0,  size * base.w, 0.0, 0.0));
-    s += shadowTap(base + vec4(0.0, -size * base.w, 0.0, 0.0));
-    return s / 5.0;
+    // Nine taps in a 3x3 block. A clean edge, no noise on slopes.
+    float size = 1.2 / 2048.0;
+    float s = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec4 o = vec4(size * float(x) * base.w, size * float(y) * base.w, 0.0, 0.0);
+            s += shadowTap(base + o);
+        }
+    }
+    return s / 9.0;
 }
 
 float hash21(vec2 p) {
@@ -157,7 +167,7 @@ void main() {
 
         // Lift the sample off the block so it does not shadow itself.
         float sh = softShadow(worldPos + worldN * 0.12);
-        color *= mix(AMBIENT, 1.0, sh);
+        color *= mix(AMBIENT * SHADOW_TINT, vec3(1.0), sh);
     }
 
     // ---- sky, or fog on the land ----
@@ -173,12 +183,25 @@ void main() {
         color = mix(color, waterFog, clamp(1.0 - exp(-length(viewPos) * 0.10), 0.0, 1.0));
     }
 
-    // ---- color grade ----
+    // ---- vivid color grade ----
     color = clamp(color, 0.0, 1.0);
-    color *= 1.06;
 
+    // 1. Saturation: more life in every block and in the sky.
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = mix(vec3(luma), color, 1.12);
+    color = mix(vec3(luma), color, VIVID);
+    color = clamp(color, 0.0, 1.0);
+    luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+
+    // 2. Gentle S curve: darker shade, brighter light, more contrast.
+    color = color * color * (3.0 - 2.0 * color) * 0.5 + color * 0.5;
+
+    // 3. Split tone: warm light, cool shadow.
+    vec3 warm = vec3(1.030, 1.000, 0.968);
+    vec3 cool = vec3(0.968, 0.992, 1.042);
+    color *= mix(cool, warm, smoothstep(0.22, 0.78, luma));
+
+    // 4. A little brightness, then keep the range in 0-1.
+    color *= 1.05;
     color = clamp(color, 0.0, 1.0);
 
     // ---- soft vignette ----
